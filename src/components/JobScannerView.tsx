@@ -14,6 +14,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { apiRequest } from '../lib/apiClient';
 import { formatDateTime, getRiskTextColor, safeExternalUrl } from '../lib/formatters';
 import {
   createSampleImageAttachment,
@@ -357,7 +358,7 @@ export function JobScannerView({
     setError(null);
     setCheckingUrl(true);
     try {
-      const res = await fetch('/api/url/analyze', {
+      const data = await apiRequest<UrlAnalysisResult>('/api/url/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -366,11 +367,7 @@ export function JobScannerView({
           companyName,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'URL check failed.');
-      }
-      setUrlPreview(data as UrlAnalysisResult);
+      setUrlPreview(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to analyze URL.');
     } finally {
@@ -396,7 +393,7 @@ export function JobScannerView({
     setError(null);
     setScanning(true);
     try {
-      const res = await fetch('/api/scan', {
+      const data = await apiRequest<{ scan: ScanRecord }>('/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -412,11 +409,7 @@ export function JobScannerView({
           attachment: attachment || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Scan failed.');
-      }
-      const saved = data.scan as ScanRecord;
+      const saved = data.scan;
       setActiveResult(saved);
       setUrlPreview(saved.urlAnalysis);
       onScanComplete(saved);

@@ -6,7 +6,7 @@ import type {
   ScanInput,
   UrlAnalysisResult,
 } from '../../src/types/jobshield.ts';
-import { getGeminiClient } from './geminiClient.ts';
+import { getGeminiClient, withGeminiRetry } from './geminiClient.ts';
 import { analyzeUrlAndEmail } from './urlAnalyzer.ts';
 
 interface FeatureRule {
@@ -160,9 +160,10 @@ Instructions:
   }
   parts.push({ text: textPrompt });
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: { parts },
+  const response = await withGeminiRetry(() =>
+    ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: { parts },
     config: {
       systemInstruction:
         'You are JobShield AI, a senior employment fraud and document forensics analyst. Inspect text, screenshots, and PDF offer letters accurately and output structured JSON.',
@@ -245,14 +246,21 @@ Instructions:
         ],
       },
     },
-  });
+    })
+  );
 
-  const rawJson = (response.text ?? '').trim();
-  if (!rawJson) {
+  const rawText = (response.text ?? '').trim();
+  if (!rawText) {
     throw new Error('Gemini returned an empty analysis payload.');
   }
+  if (rawText.startsWith('<')) {
+    throw new Error('Upstream AI service returned an HTML error page. Please retry shortly.');
+  }
 
-  const parsed = JSON.parse(rawJson) as {
+  const fencedMatch = rawText.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const rawJson = (fencedMatch ? fencedMatch[1] : rawText).trim();
+
+  let parsed: {
     extractedJobTitle?: string;
     extractedCompanyName?: string;
     extractedEmail?: string;
@@ -272,6 +280,12 @@ Instructions:
     }>;
     legitimacySignals: string[];
   };
+
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('AI analysis returned an unreadable response format. Please retry.');
+  }
 
   const detectedJobTitle =
     input.jobTitle?.trim() || parsed.extractedJobTitle?.trim() || 'Untitled Role';

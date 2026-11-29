@@ -4,6 +4,7 @@ import { CompanyVerifyView } from './components/CompanyVerifyView';
 import { JobScannerView } from './components/JobScannerView';
 import { OverviewView } from './components/OverviewView';
 import { ScamReportsView } from './components/ScamReportsView';
+import { apiRequest } from './lib/apiClient';
 import type {
   CompanyVerificationRecord,
   CompanyVerifyInput,
@@ -46,29 +47,22 @@ export default function App() {
     setReportsLoading(true);
     setDashboardError(null);
     try {
-      const [dashRes, verRes, repRes] = await Promise.all([
-        fetch('/api/dashboard'),
-        fetch('/api/company/verifications'),
-        fetch('/api/reports'),
+      const [dashJson, verResult, repResult] = await Promise.all([
+        apiRequest<DashboardMetrics>('/api/dashboard'),
+        apiRequest<{ verifications: CompanyVerificationRecord[] }>(
+          '/api/company/verifications'
+        ).catch(() => null),
+        apiRequest<{ reports: ScamReport[] }>('/api/reports').catch(() => null),
       ]);
 
-      if (!dashRes.ok) {
-        throw new Error('Failed to load workspace dashboard.');
-      }
-
-      const dashJson = (await dashRes.json()) as DashboardMetrics;
       setMetrics(dashJson);
 
-      if (verRes.ok) {
-        const verJson = (await verRes.json()) as {
-          verifications: CompanyVerificationRecord[];
-        };
-        setVerifications(verJson.verifications);
+      if (verResult) {
+        setVerifications(verResult.verifications);
       }
 
-      if (repRes.ok) {
-        const repJson = (await repRes.json()) as { reports: ScamReport[] };
-        setReports(repJson.reports);
+      if (repResult) {
+        setReports(repResult.reports);
       }
     } catch (err) {
       setDashboardError(

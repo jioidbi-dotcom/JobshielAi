@@ -7,6 +7,7 @@ import {
   Loader2,
   Search,
 } from 'lucide-react';
+import { apiRequest } from '../lib/apiClient';
 import { formatDateTime, safeExternalUrl } from '../lib/formatters';
 import type {
   CompanyVerificationRecord,
@@ -58,20 +59,19 @@ export function CompanyVerifyView({
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/company/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          companyName,
-          claimedDomain,
-          recruiterEmail,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Company verification failed.');
-      }
-      const saved = data.verification as CompanyVerificationRecord;
+      const data = await apiRequest<{ verification: CompanyVerificationRecord }>(
+        '/api/company/verify',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            companyName,
+            claimedDomain,
+            recruiterEmail,
+          }),
+        }
+      );
+      const saved = data.verification;
       setActiveRecord(saved);
       onVerificationComplete(saved);
     } catch (err) {

@@ -29,7 +29,7 @@ async function startServer() {
 
   app.use((req, res, next) => {
     if (req.path === '/api/scan') {
-      express.json({ limit: '12mb' })(req, res, next);
+      express.json({ limit: '16mb' })(req, res, next);
       return;
     }
     express.json({ limit: '256kb' })(req, res, next);
@@ -320,6 +320,38 @@ async function startServer() {
     }
     res.json({ report: updated });
   });
+
+  // Never let unmatched /api/* requests fall through to Vite SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Ensure body-parser / Express middleware errors on /api return JSON instead of HTML
+  app.use(
+    (
+      err: Error & { status?: number; statusCode?: number; type?: string },
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!req.path.startsWith('/api')) {
+        next(err);
+        return;
+      }
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        res.status(413).json({
+          error: 'Uploaded payload is too large. Keep images and PDFs under 8 MB.',
+        });
+        return;
+      }
+      if (err instanceof SyntaxError || err.type === 'entity.parse.failed') {
+        res.status(400).json({ error: 'Invalid JSON request body.' });
+        return;
+      }
+      const status = err.statusCode || err.status || 500;
+      res.status(status).json({ error: err.message || 'Internal server error.' });
+    }
+  );
 
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {

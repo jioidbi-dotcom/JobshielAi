@@ -2,7 +2,7 @@ import type {
   CompanyVerifyInput,
   GroundingSource,
 } from '../../src/types/jobshield.ts';
-import { getGeminiClient } from './geminiClient.ts';
+import { getGeminiClient, withGeminiRetry } from './geminiClient.ts';
 import { analyzeUrlAndEmail } from './urlAnalyzer.ts';
 
 export interface CompanyVerificationOutput {
@@ -74,15 +74,17 @@ Return ONLY a valid JSON object inside a \`\`\`json code block with this exact s
   "warningSigns": ["<warning 1 if any>"]
 }`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: prompt,
-    config: {
-      tools: [{ googleSearch: {} }],
-      systemInstruction:
-        'You are an employment intelligence analyst. Verify employer legitimacy objectively using Google Search results. Never fabricate URLs or domains.',
-    },
-  });
+  const response = await withGeminiRetry(() =>
+    ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        tools: [{ googleSearch: {} }],
+        systemInstruction:
+          'You are an employment intelligence analyst. Verify employer legitimacy objectively using Google Search results. Never fabricate URLs or domains.',
+      },
+    })
+  );
 
   const text = response.text ?? '';
   const parsed = extractJsonBlock(text);

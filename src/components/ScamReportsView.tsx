@@ -8,6 +8,7 @@ import {
   ThumbsUp,
   X,
 } from 'lucide-react';
+import { apiRequest } from '../lib/apiClient';
 import { formatShortDate } from '../lib/formatters';
 import type { CreateReportInput, ScamReport } from '../types/jobshield';
 
@@ -95,7 +96,7 @@ export function ScamReportsView({
     setFormError(null);
     setSubmitting(true);
     try {
-      const res = await fetch('/api/reports', {
+      const data = await apiRequest<{ report: ScamReport }>('/api/reports', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -110,11 +111,7 @@ export function ScamReportsView({
           description,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not submit scam report.');
-      }
-      onReportCreated(data.report as ScamReport);
+      onReportCreated(data.report);
       setIsModalOpen(false);
       setCompanyClaimed('');
       setJobTitle('');
@@ -131,13 +128,17 @@ export function ScamReportsView({
   async function handleConfirmSighting(id: string) {
     setConfirmingId(id);
     try {
-      const res = await fetch(`/api/reports/${encodeURIComponent(id)}/confirm`, {
-        method: 'POST',
-      });
-      const data = await res.json();
-      if (res.ok && data.report) {
-        onReportConfirmed(data.report as ScamReport);
+      const data = await apiRequest<{ report: ScamReport }>(
+        `/api/reports/${encodeURIComponent(id)}/confirm`,
+        {
+          method: 'POST',
+        }
+      );
+      if (data.report) {
+        onReportConfirmed(data.report);
       }
+    } catch {
+      // Ignore transient confirmation errors on optimistic counter button
     } finally {
       setConfirmingId(null);
     }
